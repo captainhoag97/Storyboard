@@ -1,5 +1,6 @@
 // Storyboard — giao diện duyệt/sửa cảnh. Không framework. Task 4 mở rộng file này.
-const state = { storyboard: null, baseline: null, versions: [], rev: Date.now(), selectedId: null };
+const state = { storyboard: null, baseline: null, versions: [], rev: Date.now(), selectedId: null, live: null, viewing: null, music: [] };
+// live/viewing: khi xem phiên bản cũ, storyboard hiện tại được cất trong state.live (chỉ đọc, không bao giờ PUT).
 // rev bắt đầu từ Date.now() để tải lại trang vẫn lớn hơn rev cũ mà server đã nhận.
 
 const $ = (id) => document.getElementById(id);
@@ -10,12 +11,16 @@ const selected = () => shots().find((s) => s.id === state.selectedId);
 const FRAMES = [['start', 'Đầu'], ['mid', 'Giữa'], ['end', 'Cuối']];
 
 // "changed" do server tính (server/lib.js) và trả về sau mỗi lần lưu; trang chỉ sao chép lại.
+const baseName = (p) => String(p || '').split(/[\\/]/).pop();
+const isVideo = (p) => /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(p || '');
+
 const isStale = (s) => ['narration', 'media', 'effect'].some((k) => (s.review?.changed || []).includes(k));
 
 // ---- Lưu ----
 let saveTimer, dirty = false;
 function setSaveState(t) { $('saveState').textContent = t; }
 function save() {
+  if (state.viewing) return;
   dirty = true;
   setSaveState('Đang lưu…');
   clearTimeout(saveTimer);
@@ -33,10 +38,12 @@ async function put(keepalive) {
 }
 // Chỉ chép review.changed và deletedShots (theo id) — không đè lên chỉnh sửa mới hơn của người dùng.
 function applyChanged(srv) {
-  if (!srv || !state.storyboard) return;
+  const sb = state.live || state.storyboard;
+  if (!srv || !sb) return;
   const by = new Map(srv.shots.map((x) => [x.id, x]));
-  for (const s of shots()) { const x = by.get(s.id); if (x) s.review = { ...s.review, changed: x.review?.changed || [] }; }
-  state.storyboard.deletedShots = srv.deletedShots;
+  for (const s of sb.shots) { const x = by.get(s.id); if (x) s.review = { ...s.review, changed: x.review?.changed || [] }; }
+  sb.deletedShots = srv.deletedShots;
+  if (state.viewing) return;
   renderTop(); renderViewer(); renderStrip(); renderPanelMeta();
 }
 async function flush() {
@@ -50,13 +57,22 @@ setInterval(() => fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}), 1
 
 // Mỗi chỉnh sửa gọi hàm này: tính lại thay đổi, vẽ lại phần nhẹ (không đụng ô đang gõ), rồi lưu.
 function edit(fn) {
+  if (state.viewing) return;
   fn();
   renderTop(); renderViewer(); renderStrip(); renderPanelMeta();
   save();
 }
 
 // ---- Vẽ ----
-function render() { renderTop(); renderViewer(); renderStrip(); renderPanel(); $('generalNote').value = state.storyboard.feedback?.generalNote || ''; }
+function render() {
+  renderTop(); renderViewer(); renderStrip(); renderPanel(); renderMusic();
+  $('generalNote').value = state.storyboard.feedback?.generalNote || '';
+  const v = !!state.viewing;
+  document.body.classList.toggle('locked', v);
+  $('viewBanner').hidden = !v;
+  if (v) $('viewText').textContent = `Đang xem v${state.viewing} — chỉ xem`;
+  for (const c of document.querySelectorAll('#panel textarea, #panel select, #panel button, #generalNote, #musicSel')) c.disabled = v;
+}
 
 function renderTop() {
   const sb = state.storyboard;
@@ -64,9 +80,9 @@ function renderTop() {
   const total = shots().reduce((a, s) => a + (s.duration || 0), 0);
   const upd = shots().some((s) => (s.review?.changed || []).includes('narration'));
   $('total').textContent = `Tổng thời lượng: ${total.toFixed(1)} giây${upd ? ' (sẽ cập nhật)' : ''}`;
-  const cur = sb.version ?? 1;
+  const cur = (state.live || sb).version ?? 1;
   const vs = state.versions.length ? state.versions : [cur];
-  $('versionMenu').replaceChildren(...vs.map((v) => { const o = el('option', '', `Storyboard v${v}`); o.value = v; o.selected = v === cur; return o; }));
+  $('versionMenu').replaceChildren(...vs.map((v) => { const o = el('option', '', `Storyboard v${v}${v === cur ? ' (hiện tại)' : ''}`); o.value = v; o.selected = v === (state.viewing || cur); return o; }));
 }
 
 function renderViewer() {
@@ -84,18 +100,35 @@ function renderViewer() {
   }
 }
 
+let dragId = null;
 function renderStrip() {
   const strip = $('strip'); strip.replaceChildren();
   shots().forEach((s, i) => {
-    const t = el('div', `thumb ${s.review?.state || 'pending'}${s.id === state.selectedId ? ' selected' : ''}${isStale(s) ? ' stale' : ''}`);
-    t.title = s.title || '';
+    const t = el('button', `thumb ${s.review?.state || 'pending'}${s.id === state.selectedId ? ' selected' : ''}${isStale(s) ? ' stale' : ''}`);
+    t.type = 'button';
+    t.title = (s.title || '') + (state.viewing ? '' : ' — kéo để đổi thứ tự');
     const path = s.frames?.mid;
-    if (path) { const img = el('img'); img.src = mediaUrl(path); img.alt = s.title || ''; t.append(img); }
+    if (path) { const img = el('img'); img.src = mediaUrl(path); img.alt = s.title || ''; img.draggable = false; t.append(img); }
     t.append(el('span', 'num', String(i + 1)));
     t.onclick = () => { state.selectedId = s.id; render(); };
+    t.draggable = !state.viewing;
+    t.ondragstart = (e) => { dragId = s.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); };
+    t.ondragover = (e) => { if (dragId) { e.preventDefault(); t.classList.add('dragover'); } };
+    t.ondragleave = () => t.classList.remove('dragover');
+    t.ondrop = (e) => {
+      e.preventDefault();
+      const from = shots().findIndex((x) => x.id === dragId); dragId = null;
+      if (from < 0 || from === i) return renderStrip();
+      edit(() => { const [m] = shots().splice(from, 1); shots().splice(i, 0, m); });
+      renderPanel();
+    };
+    t.ondragend = () => { dragId = null; renderStrip(); };
     strip.append(t);
   });
 }
+// Kéo file lạ thả ra ngoài hộp thoại thì không để trình duyệt mở file đó.
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => e.preventDefault());
 
 // Bảng bên phải: dựng lại khi đổi cảnh. Phần "meta" (thời lượng, nút duyệt) cập nhật riêng để không mất con trỏ.
 function renderPanel() {
@@ -103,7 +136,11 @@ function renderPanel() {
   const s = selected();
   if (!s) return;
   const n = shots().indexOf(s) + 1;
-  p.append(el('h2', '', `Cảnh ${n}${s.title ? ' — ' + s.title : ''}`));
+  const head = el('div', 'head');
+  head.append(el('h2', '', `Cảnh ${n}${s.title ? ' — ' + s.title : ''}`));
+  const del = el('button', 'btn del', '🗑'); del.type = 'button'; del.title = 'Xoá cảnh này';
+  del.onclick = () => deleteShot(s);
+  head.append(del); p.append(head);
   const dur = el('div', 'duration'); dur.id = 'dur'; p.append(dur);
 
   const narr = document.createElement('textarea');
@@ -119,6 +156,10 @@ function renderPanel() {
   sel.onchange = () => { edit(() => { s.effect = sel.value; }); playFx(); };
   p.append(labelled('Hiệu ứng', sel), prev);
 
+  const mbox = el('div', 'mediaBox');
+  fillMedia(mbox, s);
+  const ml = el('div', 'lbl', 'Ảnh / video của cảnh'); p.append(ml, mbox);
+
   const note = document.createElement('textarea');
   note.placeholder = 'Ví dụ: chữ to hơn, cảnh vui hơn…';
   note.value = s.review?.note || '';
@@ -133,6 +174,142 @@ function renderPanel() {
   row.append(ok, bad); p.append(row);
   renderPanelMeta(); playFx();
 }
+
+function fillMedia(box, s) {
+  box.replaceChildren();
+  const list = s.media || [];
+  const change = (fn) => { edit(() => { s.media = s.media || []; fn(s.media); }); fillMedia(box, s); };
+  list.forEach((m, i) => {
+    const item = el('div', 'mItem');
+    let th;
+    if (isVideo(m.file)) { th = el('video'); th.muted = true; th.preload = 'metadata'; th.src = mediaUrl(m.file) + '#t=0.1'; } else { th = el('img'); th.src = mediaUrl(m.file); th.alt = baseName(m.file); }
+    th.className = 'mThumb';
+    const name = el('div', 'mName', baseName(m.file)); name.title = m.file;
+    const bs = el('div', 'mBtns');
+    const bc = el('button', 'btn sm', 'Đổi'); bc.type = 'button';
+    bc.onclick = () => openPicker((f) => change((a) => { a[i] = { ...a[i], file: f }; }));
+    const bx = el('button', 'btn sm', '×'); bx.type = 'button'; bx.title = 'Bỏ mục này';
+    bx.onclick = () => change((a) => { a.splice(i, 1); });
+    bs.append(bc, bx); item.append(th, name, bs); box.append(item);
+  });
+  if (!list.length) box.append(el('div', 'muted', 'Cảnh này chưa có ảnh/video.'));
+  const add = el('button', 'btn sm add', '+ Thêm'); add.type = 'button';
+  add.onclick = () => openPicker((f) => change((a) => { a.push({ file: f, role: 'broll' }); }));
+  box.append(add);
+}
+
+// ---- Xoá cảnh + hoàn tác ----
+function deleteShot(s) {
+  const idx = shots().indexOf(s);
+  if (idx < 0 || !confirm(`Xoá cảnh ${idx + 1}${s.title ? ' — ' + s.title : ''}?`)) return;
+  edit(() => { shots().splice(idx, 1); state.selectedId = (shots()[idx] || shots()[idx - 1])?.id ?? null; });
+  render();
+  showToast(`Đã xoá cảnh ${idx + 1}`, () => {
+    edit(() => { shots().splice(Math.min(idx, shots().length), 0, s); state.selectedId = s.id; });
+    render();
+  });
+}
+let toastTimer;
+function showToast(text, onUndo) {
+  clearTimeout(toastTimer);
+  $('toastText').textContent = text + ' — ';
+  $('toastUndo').onclick = () => { hideToast(); onUndo(); };
+  $('toast').hidden = false;
+  toastTimer = setTimeout(hideToast, 10000);
+}
+function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+
+// ---- Hộp thoại thư viện ----
+let pickCb = null;
+function openPicker(cb) { pickCb = cb; $('pickMsg').textContent = ''; $('picker').showModal(); loadGrid(); }
+function choose(file) { $('picker').close(); const cb = pickCb; pickCb = null; if (cb) cb(file); }
+async function loadGrid() {
+  const g = $('pickGrid'); g.textContent = 'Đang tải…';
+  try {
+    const lib = await (await fetch('/api/library')).json();
+    g.replaceChildren();
+    for (const m of lib.media) {
+      const b = el('button', 'pickItem'); b.type = 'button'; b.title = baseName(m.file);
+      if (m.thumb) { const img = el('img'); img.src = mediaUrl(m.thumb); img.alt = baseName(m.file); b.append(img); } else b.append(el('span', 'ph', m.type === 'video' ? '🎞' : '🖼'));
+      if (m.type === 'video') {
+        let v;
+        b.onmouseenter = () => { v = v || Object.assign(el('video'), { muted: true, loop: true, preload: 'none' }); if (!v.src) v.src = mediaUrl(m.file); b.append(v); v.play().catch(() => {}); };
+        b.onmouseleave = () => { if (v) { v.pause(); v.remove(); } };
+        b.append(el('span', 'tag', '▶'));
+      }
+      b.append(el('span', 'pname', baseName(m.file)));
+      b.onclick = () => choose(m.file);
+      g.append(b);
+    }
+    if (!lib.media.length) g.textContent = 'Thư viện đang trống. Kéo ảnh/video từ máy vào đây.';
+  } catch { g.textContent = 'Không tải được thư viện.'; }
+}
+async function uploadFiles(files) {
+  const ok = [...files].filter((f) => /^(image|video)\//.test(f.type) || isVideo(f.name) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));
+  if (!ok.length) { $('pickMsg').textContent = 'Chỉ nhận ảnh hoặc video.'; return; }
+  let first = null;
+  for (const f of ok) {
+    $('pickMsg').textContent = `Đang tải lên ${f.name}…`;
+    try {
+      const r = await fetch('/api/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      first = first || (await r.json()).file;
+    } catch (e) { $('pickMsg').textContent = `Tải lên lỗi: ${f.name}`; return; }
+  }
+  choose(first);
+}
+$('pickClose').onclick = () => $('picker').close();
+$('pickFile').onchange = (e) => { uploadFiles(e.target.files); e.target.value = ''; };
+$('picker').ondragover = (e) => { e.preventDefault(); $('picker').classList.add('over'); };
+$('picker').ondragleave = (e) => { if (e.target === $('picker')) $('picker').classList.remove('over'); };
+$('picker').ondrop = (e) => { e.preventDefault(); $('picker').classList.remove('over'); uploadFiles(e.dataTransfer.files); };
+
+// ---- Nhạc nền ----
+const audio = new Audio();
+audio.onended = () => { $('musicPlay').textContent = '▶'; };
+function stopAudio() { audio.pause(); $('musicPlay').textContent = '▶'; }
+function renderMusic() {
+  stopAudio();
+  const cur = state.storyboard.music?.file || '';
+  const files = state.music.map((m) => m.file);
+  if (cur && !files.includes(cur)) files.push(cur);
+  const sel = $('musicSel');
+  sel.replaceChildren(...[['', 'Không có nhạc nền'], ...files.map((f) => [f, baseName(f)])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o; }));
+  sel.value = cur;
+  $('musicPlay').disabled = !cur;
+}
+$('musicSel').onchange = (e) => { stopAudio(); edit(() => { state.storyboard.music = { ...state.storyboard.music, file: e.target.value || null }; }); $('musicPlay').disabled = !e.target.value; };
+$('musicPlay').onclick = () => {
+  const f = $('musicSel').value;
+  if (!f) return;
+  if (!audio.paused) return stopAudio();
+  const u = new URL(mediaUrl(f), location.href).href;
+  if (audio.src !== u) audio.src = u;
+  audio.play().then(() => { $('musicPlay').textContent = '⏸'; }).catch(() => {});
+};
+
+// ---- Xem phiên bản cũ (chỉ đọc) ----
+async function pickVersion(n) {
+  const live = state.live || state.storyboard;
+  if (n === live.version) return backToLive();
+  await flush();
+  try {
+    const r = await fetch('/api/version/' + n);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const old = await r.json();
+    state.live = live; state.storyboard = old; state.viewing = n;
+    state.selectedId = shots()[0]?.id ?? null;
+    hideToast(); render();
+  } catch (e) { alert('Không mở được phiên bản này. (' + e.message + ')'); renderTop(); }
+}
+function backToLive() {
+  if (state.live) { state.storyboard = state.live; state.live = null; }
+  state.viewing = null;
+  if (!selected()) state.selectedId = shots()[0]?.id ?? null;
+  render();
+}
+$('versionMenu').onchange = (e) => pickVersion(+e.target.value);
+$('backLive').onclick = backToLive;
 
 function labelled(text, control) { const l = el('label', '', text); l.append(control); return l; }
 
@@ -158,7 +335,7 @@ function playFx() {
   f.className = 'fxPreview';
   f.replaceChildren(el('span', '', e ? e.name : 'Không hiệu ứng'));
   void f.offsetWidth; // chạy lại animation
-  f.className = 'fxPreview fx-' + s.effect;
+  f.className = 'fxPreview fx-any fx-' + String(s.effect || '').replace(/[^a-z0-9-]/g, '');
 }
 
 // ---- Nút dưới cùng ----
@@ -188,6 +365,7 @@ $('saveLater').onclick = () => finish('reviewing');
     const d = await r.json();
     Object.assign(state, { storyboard: d.storyboard, baseline: d.baseline, versions: d.versions });
     state.selectedId = shots()[0]?.id ?? null;
+    try { state.music = (await (await fetch('/api/library')).json()).music || []; } catch {}
     render();
   } catch (e) {
     $('viewer').textContent = 'Không tải được storyboard. Hãy chạy lại app.';

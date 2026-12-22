@@ -11,8 +11,10 @@
   <h1 id="title">Storyboard</h1>
   <span id="total" class="muted"></span>
   <span id="saveState" class="muted"></span>
+  <span class="music"><span class="muted">Nhạc nền</span> <select id="musicSel" title="Nhạc nền"></select> <button id="musicPlay" class="btn sm" type="button" title="Nghe thử">▶</button></span>
   <select id="versionMenu" title="Phiên bản storyboard"></select>
 </header>
+<div id="viewBanner" class="banner" hidden><span id="viewText"></span> <button id="backLive" class="btn sm" type="button">Quay lại bản hiện tại</button></div>
 <main class="main">
   <section class="viewer" id="viewer"></section>
   <aside class="panel" id="panel"></aside>
@@ -26,6 +28,12 @@
   <button id="saveLater" class="btn">Lưu, làm tiếp sau</button>
   <button id="send" class="btn primary">Gửi cho Claude</button>
 </footer>
+<div id="toast" class="toast" hidden><span id="toastText"></span><button id="toastUndo" class="linkBtn" type="button">Hoàn tác</button></div>
+<dialog id="picker" class="picker">
+  <div class="pickHead"><strong>Chọn ảnh / video</strong><label class="btn sm">Chọn file từ máy<input id="pickFile" type="file" accept="image/*,video/*" multiple hidden></label><button id="pickClose" class="btn sm" type="button">Đóng</button></div>
+  <p class="muted">Hoặc kéo ảnh/video từ máy thả vào đây — file sẽ được thêm vào thư viện và chọn luôn. <span id="pickMsg"></span></p>
+  <div id="pickGrid" class="pickGrid"></div>
+</dialog>
 <div id="done" class="done" hidden><p id="doneMsg"></p></div>
 <script src="app.js"></script>
 </body>
