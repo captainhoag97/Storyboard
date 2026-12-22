@@ -44,7 +44,18 @@ function uniqueName(dir, fileName) {
 function writeJsonAtomic(file, obj) {
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
-  fs.renameSync(tmp, file);
+  // Windows: rename có thể lỗi EPERM/EBUSY khi chương trình khác đang đọc file → thử lại vài lần.
+  for (let i = 0; ; i++) {
+    try {
+      return fs.renameSync(tmp, file);
+    } catch (e) {
+      if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) {
+        fs.rmSync(tmp, { force: true });
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
 
 function isInside(child, parents) {
