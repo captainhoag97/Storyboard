@@ -70,7 +70,9 @@ node "{{APP_DIR}}/server/server.js" "<đường dẫn tuyệt đối thư mục 
 Tìm dòng cuối dạng `STORYBOARD_DONE <mode>` trong output (dòng ngay trước là tóm tắt, ví dụ
 `Cảnh s02: đổi lời | Xoá: s04 | Cần sửa: 1 | Đã duyệt: 2/4`).
 
-- `STORYBOARD_DONE submitted` → người dùng đã gửi → làm bước 5.
+- `STORYBOARD_DONE submitted` → người dùng đã gửi. Nếu **đủ điều kiện bước 6** (mọi cảnh `approved`, mọi `changed` rỗng,
+  `deletedShots` rỗng, không còn ghi chú chưa làm) → đi thẳng bước 6, **không** tăng version, không mở lại app.
+  Ngược lại → làm bước 5.
 - `STORYBOARD_DONE reviewing` → người dùng lưu để làm tiếp sau (hoặc bỏ dở quá 10 phút, server tự lưu). Hỏi:
   "Bạn muốn mở lại Storyboard để duyệt tiếp không?" Có → chạy lại đúng lệnh bước 3 (không đổi `version`, không ghi file:
   chỉnh sửa của người dùng nằm sẵn trong `storyboard.json`). Không → chờ.
@@ -105,12 +107,15 @@ Rồi ghi bản mới:
    → `state: "pending"`, `note: ""` (người dùng duyệt lại). Cảnh khác giữ nguyên `state`.
 3. `deletedShots: []`, `feedback: { "generalNote": "" }`.
 4. Chụp lại khung **chỉ cho cảnh đã làm lại** (bước 2, tên file `-v<N+1>-`); cảnh khác giữ đường dẫn `frames` cũ.
-5. Ghi `storyboard.json`, chép sang `storyboard.versions/v<N+1>.json`, rồi mở app (bước 3). Lặp đến khi xong.
+5. Ghi `storyboard.json`, chép sang `storyboard.versions/v<N+1>.json`.
+6. Còn ít nhất một cảnh vừa làm lại hoặc một cảnh chưa `approved` → mở app (bước 3) cho người dùng duyệt lại.
+   Mọi cảnh đều `approved` và không cảnh nào phải làm lại (ví dụ chỉ đổi thứ tự/nhạc) → sang bước 6, không mở lại app.
 
 ### 6. Render bản thật
 
 Chỉ khi **mọi** cảnh có `review.state: "approved"`, `changed` rỗng ở mọi cảnh, `deletedShots` rỗng và không còn ghi
-chú chưa làm. Khi đó: `npx hyperframes check --json` (sửa hết lỗi), rồi
+chú chưa làm. Trước khi render: so `music.file` với mốc `storyboard.versions/v{version}.json` — khác thì đổi nhạc
+nền trong composition trước (không cần mở lại app). Khi đó: `npx hyperframes check --json` (sửa hết lỗi), rồi
 
 ```
 npx hyperframes render --quality delivery -o "<dự án>/<tên-video>.mp4"
