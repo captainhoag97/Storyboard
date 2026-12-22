@@ -58,7 +58,9 @@ test('GET storyboard: trả nội dung, tạo mốc v1.json', async () => {
   const s = start(dir);
   const url = await s.ready;
   const r = await (await fetch(url + 'api/storyboard')).json();
-  assert.deepStrictEqual(r.storyboard, storyboard());
+  const applied = storyboard();
+  applied.shots.forEach((x) => { x.review.changed = []; });
+  assert.deepStrictEqual(r.storyboard, applied); // GET đã áp dụng so sánh với mốc
   assert.deepStrictEqual(r.baseline, storyboard());
   assert.deepStrictEqual(r.versions, [1]);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'storyboard.versions', 'v1.json'), 'utf8')), storyboard());
@@ -80,6 +82,10 @@ test('PUT: rev cũ hơn ⇒ 409, file giữ bản mới nhất; applyDiff đư�
   v2.shots[0].narration = 'Lời rev 2';
   const r2 = await fetch(url + 'api/storyboard', { method: 'PUT', ...json({ rev: 2, storyboard: v2 }) });
   assert.strictEqual(r2.status, 200);
+  const body2 = await r2.json(); // PUT trả bản đã áp dụng so sánh để trang cập nhật "Ảnh cũ"
+  assert.deepStrictEqual(body2.storyboard.shots[0].review.changed.sort(), ['narration', 'order']);
+  const g = await (await fetch(url + 'api/storyboard')).json();
+  assert.deepStrictEqual(g.storyboard.shots[0].review.changed.sort(), ['narration', 'order']);
   const r1 = await fetch(url + 'api/storyboard', { method: 'PUT', ...json({ rev: 1, storyboard: storyboard() }) });
   assert.strictEqual(r1.status, 409);
   const disk = readSb(dir);

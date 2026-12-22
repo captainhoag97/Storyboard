@@ -163,15 +163,16 @@ function main() {
     const vm = /^\/api\/version\/(\d+)$/.exec(p);
 
     if (m === 'GET' && p === '/api/storyboard') {
-      return send(res, 200, { storyboard: readJson(sbFile), baseline, versions: listVersions() });
+      return send(res, 200, { storyboard: applyDiff(readJson(sbFile), baseline), baseline, versions: listVersions() });
     }
     if (m === 'PUT' && p === '/api/storyboard') {
       const body = await readJsonBody(req);
       if (typeof body.rev !== 'number' || !validSb(body.storyboard)) return send(res, 400, { error: 'Dữ liệu không hợp lệ' });
       if (done || body.rev <= lastRev) return send(res, 409, { error: 'Bản này cũ hơn bản đã lưu' });
       lastRev = body.rev;
-      writeJsonAtomic(sbFile, applyDiff(body.storyboard, baseline));
-      return send(res, 200, { ok: true });
+      const applied = applyDiff(body.storyboard, baseline);
+      writeJsonAtomic(sbFile, applied);
+      return send(res, 200, { ok: true, storyboard: applied });
     }
     if (m === 'GET' && vm) {
       const f = path.join(versionsDir, `v${vm[1]}.json`);

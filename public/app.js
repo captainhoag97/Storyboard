@@ -9,23 +9,7 @@ const shots = () => state.storyboard.shots;
 const selected = () => shots().find((s) => s.id === state.selectedId);
 const FRAMES = [['start', 'Đầu'], ['mid', 'Giữa'], ['end', 'Cuối']];
 
-// ---- So với mốc (giống server/lib.js; server vẫn là nơi ghi chính thức khi lưu) ----
-const mediaKey = (s) => JSON.stringify((s.media || []).map((m) => m.file));
-function computeChanged() {
-  const base = new Map(state.baseline.shots.map((s) => [s.id, s]));
-  const curIds = new Set(shots().map((s) => s.id));
-  const baseOrder = state.baseline.shots.map((s) => s.id).filter((id) => curIds.has(id));
-  const curOrder = shots().map((s) => s.id).filter((id) => base.has(id));
-  for (const s of shots()) {
-    const b = base.get(s.id) || {};
-    const c = [];
-    if (s.narration !== b.narration) c.push('narration');
-    if (mediaKey(s) !== mediaKey(b)) c.push('media');
-    if (s.effect !== b.effect) c.push('effect');
-    if (base.has(s.id) && curOrder.indexOf(s.id) !== baseOrder.indexOf(s.id)) c.push('order');
-    s.review = { ...s.review, changed: c };
-  }
-}
+// "changed" do server tính (server/lib.js) và trả về sau mỗi lần lưu; trang chỉ sao chép lại.
 const isStale = (s) => ['narration', 'media', 'effect'].some((k) => (s.review?.changed || []).includes(k));
 
 // ---- Lưu ----
@@ -43,7 +27,17 @@ async function put(keepalive) {
     method: 'PUT', headers: { 'content-type': 'application/json' }, keepalive,
     body: JSON.stringify({ rev: state.rev, storyboard: state.storyboard }),
   });
-  if (!r.ok && r.status !== 409) throw new Error('HTTP ' + r.status); // 409 = bản cũ hơn, bỏ qua
+  if (r.status === 409) return; // bản cũ hơn, bỏ qua
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!keepalive) applyChanged((await r.json()).storyboard);
+}
+// Chỉ chép review.changed và deletedShots (theo id) — không đè lên chỉnh sửa mới hơn của người dùng.
+function applyChanged(srv) {
+  if (!srv || !state.storyboard) return;
+  const by = new Map(srv.shots.map((x) => [x.id, x]));
+  for (const s of shots()) { const x = by.get(s.id); if (x) s.review = { ...s.review, changed: x.review?.changed || [] }; }
+  state.storyboard.deletedShots = srv.deletedShots;
+  renderTop(); renderViewer(); renderStrip(); renderPanelMeta();
 }
 async function flush() {
   clearTimeout(saveTimer);
@@ -57,7 +51,6 @@ setInterval(() => fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}), 1
 // Mỗi chỉnh sửa gọi hàm này: tính lại thay đổi, vẽ lại phần nhẹ (không đụng ô đang gõ), rồi lưu.
 function edit(fn) {
   fn();
-  computeChanged();
   renderTop(); renderViewer(); renderStrip(); renderPanelMeta();
   save();
 }
@@ -195,7 +188,6 @@ $('saveLater').onclick = () => finish('reviewing');
     const d = await r.json();
     Object.assign(state, { storyboard: d.storyboard, baseline: d.baseline, versions: d.versions });
     state.selectedId = shots()[0]?.id ?? null;
-    computeChanged();
     render();
   } catch (e) {
     $('viewer').textContent = 'Không tải được storyboard. Hãy chạy lại app.';
