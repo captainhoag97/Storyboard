@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "title": "Video mẫu giới thiệu Storyboard",
+  "status": "draft",
+  "libraryDirs": [
+    "thu-vien"
+  ],
+  "musicDir": "nhac",
+  "music": {
+    "file": "nhac/nhac-thu.mp3"
+  },
+  "voice": {
+    "engine": "vieneu",
+    "voiceId": "mau"
+  },
+  "effects": [
+    {
+      "code": "mo-dan",
+      "name": "Mờ dần",
+      "hyperframes": "fade-in"
+    },
+    {
+      "code": "truot-len",
+      "name": "Trượt lên",
+      "hyperframes": "slide-up"
+    },
+    {
+      "code": "phong-to",
+      "name": "Phóng to",
+      "hyperframes": "zoom-in"
+    },
+    {
+      "code": "khong",
+      "name": "Không hiệu ứng",
+      "hyperframes": "none"
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "title": "Mở đầu",
+      "narration": "Xin chào, hôm nay mình giới thiệu một công cụ rất tiện.",
+      "layout": "full",
+      "start": 0,
+      "duration": 4,
+      "media": [
+        {
+          "file": "thu-vien/anh-1.jpg",
+          "role": "broll"
+        }
+      ],
+      "effect": "mo-dan",
+      "frames": {
+        "start": "frames/s01-start.png",
+        "mid": "frames/s01-mid.png",
+        "end": "frames/s01-end.png"
+      },
+      "review": {
+        "state": "pending",
+        "note": "",
+        "changed": []
+      }
+    },
+    {
+      "id": "s02",
+      "title": "Vấn đề",
+      "narration": "Dựng video mỗi lần sửa lại phải làm lại từ đầu, rất mất thời gian.",
+      "layout": "full",
+      "start": 4,
+      "duration": 4,
+      "media": [
+        {
+          "file": "thu-vien/video-1.mp4",
+          "role": "broll"
+        }
+      ],
+      "effect": "truot-len",
+      "frames": {
+        "start": "frames/s02-start.png",
+        "mid": "frames/s02-mid.png",
+        "end": "frames/s02-end.png"
+      },
+      "review": {
+        "state": "pending",
+        "note": "",
+        "changed": []
+      }
+    },
+    {
+      "id": "s03",
+      "title": "Giải pháp",
+      "narration": "Với storyboard, bạn duyệt từng cảnh trước khi dựng thật.",
+      "layout": "full",
+      "start": 8,
+      "duration": 4,
+      "media": [
+        {
+          "file": "thu-vien/anh-1.jpg",
+          "role": "broll"
+        }
+      ],
+      "effect": "phong-to",
+      "frames": {
+        "start": "frames/s03-start.png",
+        "mid": "frames/s03-mid.png",
+        "end": "frames/s03-end.png"
+      },
+      "review": {
+        "state": "pending",
+        "note": "",
+        "changed": []
+      }
+    },
+    {
+      "id": "s04",
+      "title": "Cách dùng",
+      "narration": "Chỉ cần sửa lời, đổi ảnh, chọn hiệu ứng rồi bấm gửi.",
+      "layout": "full",
+      "start": 12,
+      "duration": 4,
+      "media": [
+        {
+          "file": "thu-vien/video-1.mp4",
+          "role": "broll"
+        }
+      ],
+      "effect": "khong",
+      "frames": {
+        "start": "frames/s04-start.png",
+        "mid": "frames/s04-mid.png",
+        "end": "frames/s04-end.png"
+      },
+      "review": {
+        "state": "pending",
+        "note": "",
+        "changed": []
+      }
+    },
+    {
+      "id": "s05",
+      "title": "Kết thúc",
+      "narration": "Cảm ơn bạn đã xem. Hẹn gặp lại!",
+      "layout": "full",
+      "start": 16,
+      "duration": 4,
+      "media": [
+        {
+          "file": "thu-vien/anh-1.jpg",
+          "role": "broll"
+        }
+      ],
+      "effect": "mo-dan",
+      "frames": {
+        "start": "frames/s05-start.png",
+        "mid": "frames/s05-mid.png",
+        "end": "frames/s05-end.png"
+      },
+      "review": {
+        "state": "pending",
+        "note": "",
+        "changed": []
+      }
+    }
+  ],
+  "deletedShots": [],
+  "feedback": {
+    "generalNote": ""
+  }
+}

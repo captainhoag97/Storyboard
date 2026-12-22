@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storyboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Storyboard</h1>
+  <span id="total" class="muted"></span>
+  <span id="saveState" class="muted"></span>
+  <select id="versionMenu" title="Phiên bản storyboard"></select>
+</header>
+<main class="main">
+  <section class="viewer" id="viewer"></section>
+  <aside class="panel" id="panel"></aside>
+</main>
+<section class="strip" id="strip"></section>
+<footer class="bottom">
+  <label class="general">Ghi chú chung
+    <input id="generalNote" type="text" placeholder="Ví dụ: nhịp nhanh hơn, giọng đọc vui hơn…">
+  </label>
+  <button id="approveAll" class="btn">Duyệt tất cả</button>
+  <button id="saveLater" class="btn">Lưu, làm tiếp sau</button>
+  <button id="send" class="btn primary">Gửi cho Claude</button>
+</footer>
+<div id="done" class="done" hidden><p id="doneMsg"></p></div>
+<script src="app.js"></script>
+</body>
+</html>
