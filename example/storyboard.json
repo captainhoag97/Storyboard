@@ -17,22 +17,52 @@
     {
       "code": "mo-dan",
       "name": "Mờ dần",
-      "hyperframes": "fade-in"
+      "hyperframes": "tl.from(el, { opacity: 0, duration: 0.8, ease: 'power1.out' }, start)"
     },
     {
       "code": "truot-len",
       "name": "Trượt lên",
-      "hyperframes": "slide-up"
+      "hyperframes": "tl.from(el, { opacity: 0, y: 60, duration: 0.6, ease: 'power2.out' }, start)"
+    },
+    {
+      "code": "truot-ngang",
+      "name": "Trượt ngang",
+      "hyperframes": "tl.from(el, { opacity: 0, x: -120, duration: 0.6, ease: 'power2.out' }, start)"
     },
     {
       "code": "phong-to",
       "name": "Phóng to",
-      "hyperframes": "zoom-in"
+      "hyperframes": "tl.from(el, { opacity: 0, scale: 0.6, duration: 0.7, ease: 'power2.out' }, start)"
+    },
+    {
+      "code": "thu-nho",
+      "name": "Thu nhỏ",
+      "hyperframes": "tl.from(el, { opacity: 0, scale: 1.4, duration: 0.7, ease: 'power2.out' }, start)"
+    },
+    {
+      "code": "hien-tung-chu",
+      "name": "Hiện từng chữ",
+      "hyperframes": "tách chữ thành <span class=\"w\"> từng từ; tl.from(el.querySelectorAll('.w'), { opacity: 0, y: 20, duration: 0.4, stagger: 0.08, ease: 'power2.out' }, start)"
+    },
+    {
+      "code": "lat-the",
+      "name": "Lật thẻ",
+      "hyperframes": "gsap.set(el.parentNode, { perspective: 800 }); tl.from(el, { rotationY: 90, opacity: 0, transformOrigin: '50% 50%', duration: 0.7, ease: 'power2.out' }, start)"
+    },
+    {
+      "code": "nay-len",
+      "name": "Nảy lên",
+      "hyperframes": "tl.from(el, { opacity: 0, y: 80, duration: 0.9, ease: 'back.out(1.7)' }, start)"
+    },
+    {
+      "code": "xoay-vao",
+      "name": "Xoay vào",
+      "hyperframes": "tl.from(el, { opacity: 0, rotation: -90, scale: 0.5, duration: 0.8, ease: 'power3.out' }, start)"
     },
     {
       "code": "khong",
       "name": "Không hiệu ứng",
-      "hyperframes": "none"
+      "hyperframes": "không tạo tween; phần tử hiện ngay từ đầu cảnh"
     }
   ],
   "shots": [
@@ -95,7 +125,7 @@
       "duration": 4,
       "media": [
         {
-          "file": "thu-vien/anh-1.jpg",
+          "file": "thu-vien/anh-2.jpg",
           "role": "broll"
         }
       ],

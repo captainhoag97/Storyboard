@@ -27,6 +27,15 @@ textarea { width: 100%; resize: vertical; min-height: 84px; }
 .fx-phong-to span { animation: fxZoom 1s ease both; }
 .fx-thu-nho span { animation: fxShrink 1s ease both; }
 .fx-nay-len span { animation: fxBounce 1s ease both; }
+.fx-truot-ngang span { animation: fxSide 1s ease both; }
+.fx-hien-tung-chu span { animation: fxType 1.2s steps(12) both; }
+.fx-lat-the { perspective: 400px; } .fx-lat-the span { animation: fxFlip .9s ease both; }
+.fx-xoay-vao span { animation: fxSpin 1s ease both; }
+.fx-khong span { animation: none; }
+@keyframes fxSide { from { opacity: 0; transform: translateX(-80px) } to { opacity: 1; transform: none } }
+@keyframes fxType { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+@keyframes fxFlip { from { opacity: 0; transform: rotateY(90deg) } to { opacity: 1; transform: none } }
+@keyframes fxSpin { from { opacity: 0; transform: rotate(-90deg) scale(.5) } to { opacity: 1; transform: none } }
 @keyframes fxFade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes fxUp { from { opacity: 0; transform: translateY(40px) } to { opacity: 1; transform: none } }
 @keyframes fxZoom { from { opacity: 0; transform: scale(.3) } to { opacity: 1; transform: none } }

@@ -11,4 +11,12 @@ npm test
 
 ## Cách dùng
 
-(Sẽ bổ sung khi có server.) Claude Code tự mở app bằng `node server/server.js "<thư mục dự án video>"`.
+Cài skill cho Claude Code (chạy lại mỗi khi sửa `skill/`):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts/install-skill.ps1
+```
+
+Sau đó chỉ cần nhờ Claude Code "dựng video" — skill `storyboard` tự mở app bằng
+`node server/server.js "<thư mục dự án video>"`. Thử ngay với dự án mẫu: `node server/server.js example`
+(app tự lưu vào `example/storyboard.json` — nên thử trên bản sao).
