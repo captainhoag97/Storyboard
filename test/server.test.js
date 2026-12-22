@@ -180,3 +180,34 @@ test('thiếu storyboard.json ⇒ thoát 2', async () => {
   assert.strictEqual(code, 2);
   assert.match(stderr, /storyboard\.json/);
 });
+
+// storyboard.json chỉ đọc ⇒ rename đè lên nó lỗi EPERM trên Windows ⇒ ghi thất bại.
+test('finish ghi lỗi ⇒ 500, server vẫn chạy, bấm lại được', async () => {
+  const dir = project();
+  const file = path.join(dir, 'storyboard.json');
+  const s = start(dir);
+  const url = await s.ready;
+  fs.chmodSync(file, 0o444);
+  const bad = await fetch(url + 'api/finish', { method: 'POST', ...json({ mode: 'submitted', storyboard: storyboard() }) });
+  assert.strictEqual(bad.status, 500);
+  fs.chmodSync(file, 0o666);
+  const ok = await fetch(url + 'api/finish', { method: 'POST', ...json({ mode: 'submitted', storyboard: storyboard() }) });
+  assert.strictEqual(ok.status, 200);
+  const { code, stdout } = await s.exited;
+  assert.strictEqual(code, 0);
+  assert.match(stdout, /STORYBOARD_DONE submitted\r?\n$/);
+  assert.strictEqual(readSb(dir).status, 'submitted');
+});
+
+test('tự lưu khi idle ghi lỗi ⇒ thoát 2, lỗi tiếng Việt, không có DONE', async () => {
+  const dir = project();
+  const file = path.join(dir, 'storyboard.json');
+  const s = start(dir, { STORYBOARD_IDLE_MS: '300' });
+  await s.ready;
+  fs.chmodSync(file, 0o444);
+  const { code, stdout, stderr } = await s.exited;
+  fs.chmodSync(file, 0o666);
+  assert.strictEqual(code, 2);
+  assert.match(stderr, /Không lưu được storyboard\.json/);
+  assert.doesNotMatch(stdout, /STORYBOARD_DONE/);
+});

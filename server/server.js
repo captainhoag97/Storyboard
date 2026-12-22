@@ -130,11 +130,11 @@ function main() {
   let lastRev = -Infinity, done = false, idleTimer;
 
   function finish(mode, sb) {
-    done = true;
     const out = applyDiff(sb || readJson(sbFile), baseline);
     out.status = mode;
     out.feedback = { ...out.feedback, submittedAt: new Date().toISOString() };
     writeJsonAtomic(sbFile, out);
+    done = true; // chỉ sau khi ghi được — ghi lỗi thì người dùng bấm lại được
     console.log(summarize(out));
     console.log(`STORYBOARD_DONE ${mode}`);
   }
@@ -145,7 +145,16 @@ function main() {
   }
   function resetIdle() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (!done) { finish('reviewing'); shutdown(); } }, IDLE_MS);
+    idleTimer = setTimeout(() => {
+      if (done) return;
+      try {
+        finish('reviewing');
+      } catch (e) {
+        console.error(`Không lưu được storyboard.json khi tự lưu (${sbFile}): ${e.message}`);
+        process.exitCode = 2;
+      }
+      shutdown();
+    }, IDLE_MS);
   }
 
   async function route(req, res) {
