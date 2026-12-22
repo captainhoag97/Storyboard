@@ -1,0 +1,10 @@
+{
+  "name": "storyboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App cục bộ duyệt/sửa storyboard.json trước khi Claude Code render video",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
