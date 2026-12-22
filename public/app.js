@@ -20,13 +20,15 @@ const isStale = (s) => ['narration', 'media', 'effect'].some((k) => (s.review?.c
 let saveTimer, dirty = false;
 function setSaveState(t) { $('saveState').textContent = t; }
 function save() {
-  if (state.viewing) return;
+  if (state.viewing || switching) return;
   dirty = true;
   setSaveState('Đang lưu…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 800);
 }
+let switching = false; // đang chuyển sang xem bản cũ: khoá sửa
 async function put(keepalive) {
+  if (state.viewing) return; // không bao giờ gửi bản cũ lên server
   state.rev++;
   const r = await fetch('/api/storyboard', {
     method: 'PUT', headers: { 'content-type': 'application/json' }, keepalive,
@@ -48,16 +50,17 @@ function applyChanged(srv) {
 }
 async function flush() {
   clearTimeout(saveTimer);
+  if (state.viewing) return;
   if (!dirty) return;
   dirty = false;
   try { await put(false); setSaveState('Đã lưu'); } catch { dirty = true; setSaveState('Lưu lỗi — đang thử lại'); saveTimer = setTimeout(flush, 3000); }
 }
-addEventListener('pagehide', () => { if (dirty) put(true).catch(() => {}); });
+addEventListener('pagehide', () => { if (dirty && !state.viewing) put(true).catch(() => {}); });
 setInterval(() => fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}), 10000);
 
 // Mỗi chỉnh sửa gọi hàm này: tính lại thay đổi, vẽ lại phần nhẹ (không đụng ô đang gõ), rồi lưu.
 function edit(fn) {
-  if (state.viewing) return;
+  if (state.viewing || switching) return;
   fn();
   renderTop(); renderViewer(); renderStrip(); renderPanelMeta();
   save();
@@ -292,8 +295,10 @@ $('musicPlay').onclick = () => {
 async function pickVersion(n) {
   const live = state.live || state.storyboard;
   if (n === live.version) return backToLive();
-  await flush();
+  switching = true; // khoá sửa trong lúc lưu + tải bản cũ
   try {
+    await flush();
+    if (dirty) throw new Error('Chưa lưu được bản hiện tại, vui lòng thử lại sau ít giây.');
     const r = await fetch('/api/version/' + n);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const old = await r.json();
@@ -301,6 +306,7 @@ async function pickVersion(n) {
     state.selectedId = shots()[0]?.id ?? null;
     hideToast(); render();
   } catch (e) { alert('Không mở được phiên bản này. (' + e.message + ')'); renderTop(); }
+  finally { switching = false; }
 }
 function backToLive() {
   if (state.live) { state.storyboard = state.live; state.live = null; }
