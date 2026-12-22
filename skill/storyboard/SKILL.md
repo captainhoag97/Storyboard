@@ -58,7 +58,7 @@ node "{{APP_DIR}}/server/server.js" "<đường dẫn tuyệt đối thư mục 
 ```
 
 - Server tự mở trình duyệt. Dòng stdout đầu tiên: `STORYBOARD_URL http://127.0.0.1:<cổng>/` — đọc file output của
-  lệnh nền một lần để lấy URL và báo người dùng: "Mình đã mở Storyboard tại <URL>. Bạn sửa xong bấm **Gửi cho Claude**."
+  lệnh nền để lấy URL (chưa có dòng đó thì đọc lại sau vài giây) và báo người dùng: "Mình đã mở Storyboard tại <URL>. Bạn sửa xong bấm **Gửi cho Claude**."
 - Thoát ngay với mã 2 + lỗi tiếng Việt trên stderr = `storyboard.json` thiếu/hỏng (JSON sai, thiếu `shots`) → sửa file, chạy lại.
 - **Trong lúc app đang mở, không ghi `storyboard.json` hay file nào trong `storyboard.versions/`.** Người dùng nhắn
   yêu cầu sửa qua chat thì nhờ họ ghi vào ô "Muốn sửa gì?" trong app, hoặc bấm "Lưu, làm tiếp sau" rồi bạn mới sửa.
@@ -71,7 +71,7 @@ Tìm dòng cuối dạng `STORYBOARD_DONE <mode>` trong output (dòng ngay trư�
 `Cảnh s02: đổi lời | Xoá: s04 | Cần sửa: 1 | Đã duyệt: 2/4`).
 
 - `STORYBOARD_DONE submitted` → người dùng đã gửi. Nếu **đủ điều kiện bước 6** (mọi cảnh `approved`, mọi `changed` rỗng,
-  `deletedShots` rỗng, không còn ghi chú chưa làm) → đi thẳng bước 6, **không** tăng version, không mở lại app.
+  `deletedShots` rỗng, mọi `review.note` rỗng) → đi thẳng bước 6, **không** tăng version, không mở lại app.
   Ngược lại → làm bước 5.
 - `STORYBOARD_DONE reviewing` → người dùng lưu để làm tiếp sau (hoặc bỏ dở quá 10 phút, server tự lưu). Hỏi:
   "Bạn muốn mở lại Storyboard để duyệt tiếp không?" Có → chạy lại đúng lệnh bước 3 (không đổi `version`, không ghi file:
@@ -91,19 +91,20 @@ là `storyboard.versions/v{version}.json`. Với từng cảnh trong `shots` (th
 | `changed` có `effect` | Đổi animation xuất hiện theo mã mới (Bảng hiệu ứng / `effects[].hyperframes`). |
 | `changed` chỉ có `order` | Chỉ dời cảnh trong composition theo thứ tự mới; không tạo lại giọng, giữ ảnh chụp. |
 | `review.state` = `needs_change` | Làm theo `review.note` ("Muốn sửa gì?"); không có ghi chú thì hỏi người dùng cụ thể. |
-| `state` = `approved` và `changed` rỗng | **Không đụng tới** (chỉ cập nhật `start` nếu cảnh trước đổi thời lượng). |
+| `state` = `approved`, `changed` rỗng và `note` rỗng | **Không đụng tới** (chỉ cập nhật `start` nếu cảnh trước đổi thời lượng). |
 | Mã trong `deletedShots` | Xoá cảnh đó khỏi composition (cảnh đã không còn trong `shots`). |
 
 Ngoài ra:
 - `feedback.generalNote` (ghi chú chung) áp dụng cho cả video — đọc và làm theo nếu có. Nếu làm theo nó buộc phải
   đổi cả cảnh đã `approved`, hỏi người dùng trước.
 - Nhạc nền: so `music.file` với mốc; khác thì đổi nhạc trong composition.
-- `review.note` có thể có ở cảnh `pending`/`approved` — vẫn đọc và làm theo.
+- `review.note` không rỗng ở cảnh `pending`/`approved` → cũng làm theo và tính là cảnh làm lại (xem 2. bên dưới).
+  Nếu làm theo ghi chú buộc phải đổi cảnh đang `approved`, hỏi người dùng trước.
 - Tính lại `start` của mọi cảnh theo thứ tự mới và `duration` mới.
 
 Rồi ghi bản mới:
 1. `version` = N + 1, `status: "draft"`.
-2. Mỗi cảnh: `review.changed = []`. Cảnh đã làm lại (có `narration`/`media`/`effect` trong `changed`, hoặc `needs_change`)
+2. Mỗi cảnh: `review.changed = []`. Cảnh đã làm lại (có `narration`/`media`/`effect` trong `changed`, `needs_change`, hoặc `note` không rỗng)
    → `state: "pending"`, `note: ""` (người dùng duyệt lại). Cảnh khác giữ nguyên `state`.
 3. `deletedShots: []`, `feedback: { "generalNote": "" }`.
 4. Chụp lại khung **chỉ cho cảnh đã làm lại** (bước 2, tên file `-v<N+1>-`); cảnh khác giữ đường dẫn `frames` cũ.
@@ -113,8 +114,8 @@ Rồi ghi bản mới:
 
 ### 6. Render bản thật
 
-Chỉ khi **mọi** cảnh có `review.state: "approved"`, `changed` rỗng ở mọi cảnh, `deletedShots` rỗng và không còn ghi
-chú chưa làm. Trước khi render: so `music.file` với mốc `storyboard.versions/v{version}.json` — khác thì đổi nhạc
+Chỉ khi **mọi** cảnh có `review.state: "approved"`, `changed` rỗng ở mọi cảnh, `deletedShots` rỗng và mọi
+`review.note` rỗng. Trước khi render: so `music.file` với mốc `storyboard.versions/v{version}.json` — khác thì đổi nhạc
 nền trong composition trước (không cần mở lại app). Khi đó: `npx hyperframes check --json` (sửa hết lỗi), rồi
 
 ```
@@ -162,6 +163,6 @@ thường không dấu, tên tiếng Việt dễ hiểu). App có ô xem thử; 
 
 - Ghi `storyboard.json` khi app đang mở; sửa/xoá `storyboard.versions/v*.json` đã có.
 - Ghi đè hoặc xoá ảnh/video/nhạc của người dùng.
-- Làm lại cảnh `approved` không có `changed`; dựng lại cả video khi chỉ vài cảnh đổi.
+- Làm lại cảnh `approved` không có `changed` (trừ khi có `note`); dựng lại cả video khi chỉ vài cảnh đổi.
 - Render `--quality delivery` khi còn cảnh chưa `approved`.
 - Tự so sánh thay đổi thay cho `review.changed` / `deletedShots`.

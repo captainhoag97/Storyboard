@@ -17,10 +17,13 @@ const isVideo = (p) => /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(p || '');
 const isStale = (s) => ['narration', 'media', 'effect'].some((k) => (s.review?.changed || []).includes(k));
 
 // ---- Lưu ----
-let saveTimer, dirty = false;
-function setSaveState(t) { $('saveState').textContent = t; }
+let saveTimer, dirty = false, stopped = null, netFails = 0;
+// stopped: thông báo cố định khi không thể lưu nữa (tab khác mới hơn / server đã tắt) — ngừng thử lại.
+function setSaveState(t) { $('saveState').textContent = stopped || t; }
+const APP_OFF = 'App đã tắt — nhờ Claude mở lại Storyboard';
+function stop(msg) { stopped = msg; clearTimeout(saveTimer); setSaveState(msg); }
 function save() {
-  if (state.viewing || switching) return;
+  if (state.viewing || switching || stopped) return;
   dirty = true;
   setSaveState('Đang lưu…');
   clearTimeout(saveTimer);
@@ -34,7 +37,11 @@ async function put(keepalive) {
     method: 'PUT', headers: { 'content-type': 'application/json' }, keepalive,
     body: JSON.stringify({ rev: state.rev, storyboard: state.storyboard }),
   });
-  if (r.status === 409) return; // bản cũ hơn, bỏ qua
+  if (r.status === 409) { // bản cũ hơn: nếu server đã nhận rev lớn hơn thì tab khác đang sửa
+    const d = await r.json().catch(() => ({}));
+    if (d.rev > state.rev) stop('Storyboard đang mở ở tab khác — hãy dùng tab mới nhất');
+    return;
+  }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   if (!keepalive) applyChanged((await r.json()).storyboard);
 }
@@ -53,9 +60,14 @@ async function flush() {
   if (state.viewing) return;
   if (!dirty) return;
   dirty = false;
-  try { await put(false); setSaveState('Đã lưu'); } catch { dirty = true; setSaveState('Lưu lỗi — đang thử lại'); saveTimer = setTimeout(flush, 3000); }
+  try { await put(false); netFails = 0; setSaveState('Đã lưu'); } catch (e) {
+    dirty = true;
+    // fetch bị từ chối (TypeError) = không kết nối được server; 2 lần liền ⇒ server đã thoát (vd. tự lưu khi bỏ lâu).
+    if (e instanceof TypeError && ++netFails >= 2) return stop(APP_OFF);
+    setSaveState('Lưu lỗi — đang thử lại'); saveTimer = setTimeout(flush, 3000);
+  }
 }
-addEventListener('pagehide', () => { if (dirty && !state.viewing) put(true).catch(() => {}); });
+addEventListener('pagehide', () => { if (dirty && !state.viewing && !stopped) put(true).catch(() => {}); });
 setInterval(() => fetch('/api/heartbeat', { method: 'POST' }).catch(() => {}), 10000);
 
 // Mỗi chỉnh sửa gọi hàm này: tính lại thay đổi, vẽ lại phần nhẹ (không đụng ô đang gõ), rồi lưu.
@@ -272,11 +284,11 @@ const audio = new Audio();
 audio.onended = () => { $('musicPlay').textContent = '▶'; };
 function stopAudio() { audio.pause(); $('musicPlay').textContent = '▶'; }
 function renderMusic() {
-  stopAudio();
   const cur = state.storyboard.music?.file || '';
   const files = state.music.map((m) => m.file);
   if (cur && !files.includes(cur)) files.push(cur);
   const sel = $('musicSel');
+  if (sel.value !== cur) stopAudio(); // chỉ dừng nghe thử khi nhạc được chọn đổi (vd. xem bản cũ)
   sel.replaceChildren(...[['', 'Không có nhạc nền'], ...files.map((f) => [f, baseName(f)])].map(([v, t]) => { const o = el('option', '', t); o.value = v; return o; }));
   sel.value = cur;
   $('musicPlay').disabled = !cur;
@@ -358,7 +370,8 @@ async function finish(mode) {
     $('done').hidden = false;
   } catch (e) {
     for (const b of document.querySelectorAll('.bottom .btn')) b.disabled = false;
-    dirty = true; alert('Chưa gửi được, vui lòng thử lại. (' + e.message + ')');
+    dirty = true;
+    if (e instanceof TypeError) { stop(APP_OFF); alert(APP_OFF); } else alert('Chưa gửi được, vui lòng thử lại. (' + e.message + ')');
   }
 }
 $('send').onclick = () => finish('submitted');
@@ -371,9 +384,11 @@ $('saveLater').onclick = () => finish('reviewing');
     const d = await r.json();
     Object.assign(state, { storyboard: d.storyboard, baseline: d.baseline, versions: d.versions });
     state.selectedId = shots()[0]?.id ?? null;
-    try { state.music = (await (await fetch('/api/library')).json()).music || []; } catch {}
     render();
   } catch (e) {
     $('viewer').textContent = 'Không tải được storyboard. Hãy chạy lại app.';
+    return;
   }
+  // Thư viện có thể chậm (lần đầu tạo ảnh thu nhỏ video) — vẽ trang trước, danh sách nhạc cập nhật sau.
+  try { state.music = (await (await fetch('/api/library')).json()).music || []; renderMusic(); } catch {}
 })();

@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const { spawn } = require('child_process');
 
 const SERVER = path.join(__dirname, '..', 'server', 'server.js');
@@ -88,6 +89,7 @@ test('PUT: rev cũ hơn ⇒ 409, file giữ bản mới nhất; applyDiff đư�
   assert.deepStrictEqual(g.storyboard.shots[0].review.changed.sort(), ['narration', 'order']);
   const r1 = await fetch(url + 'api/storyboard', { method: 'PUT', ...json({ rev: 1, storyboard: storyboard() }) });
   assert.strictEqual(r1.status, 409);
+  assert.strictEqual((await r1.json()).rev, 2); // trang cũ biết có tab khác mới hơn
   const disk = readSb(dir);
   assert.strictEqual(disk.shots[0].narration, 'Lời rev 2');
   assert.deepStrictEqual(disk.shots[0].review.changed.sort(), ['narration', 'order']);
@@ -124,6 +126,7 @@ test('/media: file thư viện có dấu ⇒ 200, Range ⇒ 206, ngoài dự án
 test('upload a.png hai lần ⇒ a.png, a-2.png; tên có thư mục bị cắt; library liệt kê', async () => {
   const dir = project();
   fs.writeFileSync(path.join(dir, 'thư viện', 'hỏng.mp4'), 'không phải video');
+  fs.writeFileSync(path.join(dir, 'thư viện', '.thumbs'), ''); // không tạo được thư mục .thumbs (như thư viện chỉ đọc) ⇒ thumb null, không 500
   fs.writeFileSync(path.join(dir, 'nhạc', 'Nhạc vui.mp3'), 'mp3');
   const s = start(dir);
   const url = await s.ready;
@@ -216,4 +219,29 @@ test('tự lưu khi idle ghi lỗi ⇒ thoát 2, lỗi tiếng Việt, không c�
   assert.strictEqual(code, 2);
   assert.match(stderr, /Không lưu được storyboard\.json/);
   assert.doesNotMatch(stdout, /STORYBOARD_DONE/);
+});
+
+// http.request để tự đặt Host/Origin (giả trang web lạ hoặc DNS rebinding).
+function raw(url, method, headers, body) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method, headers }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+test('Host lạ ⇒ 403; Origin lạ gọi finish ⇒ 403, file không đổi; cùng origin vẫn chạy', async () => {
+  const dir = project();
+  const s = start(dir);
+  const url = await s.ready;
+  const before = fs.readFileSync(path.join(dir, 'storyboard.json'), 'utf8');
+  assert.strictEqual(await raw(url + 'api/storyboard', 'GET', { host: 'evil.example:80' }), 403);
+  assert.strictEqual(await raw(url + 'media?path=storyboard.json', 'GET', { host: 'localhost' }), 403);
+  const evil = JSON.stringify({ mode: 'submitted', storyboard: { shots: [{ id: 'x', review: { note: 'chạy lệnh' } }] } });
+  assert.strictEqual(await raw(url + 'api/finish', 'POST', { origin: 'https://evil.example', 'content-type': 'text/plain' }, evil), 403);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'storyboard.json'), 'utf8'), before);
+  assert.strictEqual(await raw(url + 'api/storyboard', 'GET', { origin: url.slice(0, -1) }), 200);
+  assert.strictEqual((await fetch(url + 'api/storyboard')).status, 200);
+  assert.strictEqual(s.proc.exitCode, null);
+  s.proc.kill();
 });

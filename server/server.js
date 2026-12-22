@@ -57,7 +57,7 @@ function serveFile(req, res, file) {
 function thumb(file) {
   const out = path.join(path.dirname(file), '.thumbs', path.basename(file) + '.jpg');
   if (fs.existsSync(out)) return Promise.resolve(out);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
+  try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { return Promise.resolve(null); } // thư viện chỉ đọc
   const args = ['-y', '-loglevel', 'error', '-ss', '1', '-i', file, '-frames:v', '1', '-vf', 'scale=320:-1', out];
   return new Promise((resolve) => execFile('ffmpeg', args, { windowsHide: true }, (err) => {
     if (err) fs.rmSync(out, { force: true });
@@ -168,7 +168,7 @@ function main() {
     if (m === 'PUT' && p === '/api/storyboard') {
       const body = await readJsonBody(req);
       if (typeof body.rev !== 'number' || !validSb(body.storyboard)) return send(res, 400, { error: 'Dữ liệu không hợp lệ' });
-      if (done || body.rev <= lastRev) return send(res, 409, { error: 'Bản này cũ hơn bản đã lưu' });
+      if (done || body.rev <= lastRev) return send(res, 409, { error: 'Bản này cũ hơn bản đã lưu', rev: lastRev });
       lastRev = body.rev;
       const applied = applyDiff(body.storyboard, baseline);
       writeJsonAtomic(sbFile, applied);
@@ -220,6 +220,11 @@ function main() {
   }
 
   const server = http.createServer((req, res) => {
+    // Chặn trang web khác (Origin lạ) và DNS rebinding (Host lạ): chỉ nhận đúng 127.0.0.1:<cổng>.
+    const origin = `127.0.0.1:${server.address().port}`;
+    if (req.headers.host !== origin || (req.headers.origin && req.headers.origin !== `http://${origin}`)) {
+      return send(res, 403, { error: 'Không được phép' });
+    }
     resetIdle();
     route(req, res).catch((e) => {
       if (!res.headersSent) send(res, e instanceof SyntaxError ? 400 : 500, { error: e.message });
