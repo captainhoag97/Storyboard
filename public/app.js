@@ -21,7 +21,10 @@ let saveTimer, dirty = false, stopped = null, netFails = 0;
 // stopped: thông báo cố định khi không thể lưu nữa (tab khác mới hơn / server đã tắt) — ngừng thử lại.
 function setSaveState(t) { $('saveState').textContent = stopped || t; }
 const APP_OFF = 'App đã tắt — nhờ Claude mở lại Storyboard';
-function stop(msg) { stopped = msg; clearTimeout(saveTimer); setSaveState(msg); }
+function stop(msg) {
+  stopped = msg; clearTimeout(saveTimer); setSaveState(msg);
+  for (const b of document.querySelectorAll('.bottom .btn')) b.disabled = true; // tab cũ/app tắt: không cho Gửi đè
+}
 function save() {
   if (state.viewing || switching || stopped) return;
   dirty = true;
@@ -267,9 +270,9 @@ async function uploadFiles(files) {
     $('pickMsg').textContent = `Đang tải lên ${f.name}…`;
     try {
       const r = await fetch('/api/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
       first = first || (await r.json()).file;
-    } catch (e) { $('pickMsg').textContent = `Tải lên lỗi: ${f.name}`; return; }
+    } catch (e) { $('pickMsg').textContent = `Tải lên lỗi: ${f.name} — ${e instanceof TypeError ? APP_OFF : e.message}`; return; }
   }
   choose(first);
 }
@@ -361,10 +364,13 @@ $('generalNote').oninput = (e) => edit(() => { state.storyboard.feedback = { ...
 $('approveAll').onclick = () => edit(() => shots().forEach((s) => { s.review = { ...s.review, state: 'approved' }; }));
 
 async function finish(mode) {
+  if (stopped) return alert(stopped);
+  if (mode === 'submitted' && !shots().length && !confirm('Video không còn cảnh nào. Vẫn gửi cho Claude?')) return;
   for (const b of document.querySelectorAll('.bottom .btn')) b.disabled = true;
   clearTimeout(saveTimer); dirty = false;
   try {
-    const r = await fetch('/api/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, storyboard: state.storyboard }) });
+    const r = await fetch('/api/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, rev: ++state.rev, storyboard: state.storyboard }) });
+    if (r.status === 409) { const m = 'Storyboard đang mở ở tab khác — hãy dùng tab mới nhất'; stop(m); return alert(m); }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     $('doneMsg').textContent = mode === 'submitted' ? 'Đã gửi cho Claude. Bạn có thể đóng tab này.' : 'Đã lưu. Bạn có thể đóng tab này và làm tiếp sau.';
     $('done').hidden = false;

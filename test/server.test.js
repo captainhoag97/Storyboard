@@ -136,10 +136,17 @@ test('upload a.png hai lần ⇒ a.png, a-2.png; tên có thư mục bị cắt;
   assert.deepStrictEqual(await (await up('..\\..\\b.png')).json(), { file: 'thư viện/b.png' });
   assert.strictEqual(fs.readFileSync(path.join(dir, 'thư viện', 'a-2.png'), 'utf8'), 'PNG');
   assert.strictEqual(fs.existsSync(path.join(dir, '..', 'b.png')), false);
+  // Chỉ nhận định dạng mà thư viện liệt kê được (trước đây .bmp/.txt tải lên được nhưng không hiện trong thư viện).
+  const txt = await up('ghi chú.txt');
+  assert.strictEqual(txt.status, 400);
+  assert.match((await txt.json()).error, /Chỉ nhận ảnh/);
+  assert.strictEqual(fs.existsSync(path.join(dir, 'thư viện', 'ghi chú.txt')), false);
+  assert.deepStrictEqual(await (await up('ảnh.BMP')).json(), { file: 'thư viện/ảnh.BMP' });
 
   const lib = await (await fetch(url + 'api/library')).json();
   const byFile = Object.fromEntries(lib.media.map((m) => [m.file, m]));
   assert.deepStrictEqual(byFile['thư viện/a.png'], { file: 'thư viện/a.png', type: 'image', thumb: 'thư viện/a.png' });
+  assert.strictEqual(byFile['thư viện/ảnh.BMP'].type, 'image');
   assert.strictEqual(byFile['thư viện/hỏng.mp4'].type, 'video');
   assert.strictEqual(byFile['thư viện/hỏng.mp4'].thumb, null); // ffmpeg không đọc được ⇒ null, không sập
   assert.deepStrictEqual(lib.music, [{ file: 'nhạc/Nhạc vui.mp3' }]);
@@ -162,6 +169,24 @@ test('finish submitted ⇒ thoát 0, in tóm tắt + STORYBOARD_DONE submitted',
   assert.strictEqual(disk.status, 'submitted');
   assert.deepStrictEqual(disk.deletedShots, ['s2']);
   assert.ok(!Number.isNaN(Date.parse(disk.feedback.submittedAt)));
+});
+
+test('finish từ tab cũ (rev nhỏ hơn bản đã lưu) ⇒ 409, không ghi đè; tab mới gửi được', async () => {
+  const dir = project();
+  const s = start(dir);
+  const url = await s.ready;
+  const newer = storyboard();
+  newer.feedback = { generalNote: 'từ tab mới' };
+  assert.strictEqual((await fetch(url + 'api/storyboard', { method: 'PUT', ...json({ rev: 10, storyboard: newer }) })).status, 200);
+  const old = await fetch(url + 'api/finish', { method: 'POST', ...json({ mode: 'submitted', rev: 5, storyboard: storyboard() }) });
+  assert.strictEqual(old.status, 409);
+  assert.strictEqual(readSb(dir).feedback.generalNote, 'từ tab mới');
+  const ok = await fetch(url + 'api/finish', { method: 'POST', ...json({ mode: 'submitted', rev: 11, storyboard: newer }) });
+  assert.strictEqual(ok.status, 200);
+  const { code, stdout } = await s.exited;
+  assert.strictEqual(code, 0);
+  assert.match(stdout, /Có ghi chú chung/);
+  assert.strictEqual(readSb(dir).feedback.generalNote, 'từ tab mới');
 });
 
 test('không heartbeat ⇒ tự thoát với STORYBOARD_DONE reviewing', async () => {

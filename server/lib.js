@@ -75,6 +75,9 @@ function summarize(sb) {
     if (c.length) parts.push(`Cảnh ${s.id}: ${c.map((k) => LABELS[k] || k).join(', ')}`);
   }
   if (sb.deletedShots && sb.deletedShots.length) parts.push(`Xoá: ${sb.deletedShots.join(', ')}`);
+  const noted = sb.shots.filter((s) => s.review && s.review.note).map((s) => s.id);
+  if (noted.length) parts.push(`Có ghi chú: ${noted.join(', ')}`);
+  if (sb.feedback && sb.feedback.generalNote) parts.push('Có ghi chú chung');
   const count = (state) => sb.shots.filter((s) => s.review && s.review.state === state).length;
   parts.push(`Cần sửa: ${count('needs_change')}`, `Đã duyệt: ${count('approved')}/${sb.shots.length}`);
   return parts.join(' | ');

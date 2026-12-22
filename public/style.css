@@ -94,3 +94,6 @@ textarea { width: 100%; resize: vertical; min-height: 84px; }
 .pickItem .ph { font-size: 32px; }
 .pickItem .tag { position: absolute; right: 4px; top: 4px; background: rgba(0,0,0,.7); border-radius: 6px; padding: 0 6px; font-size: 12px; }
 .pickItem .pname { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); font-size: 11px; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Màn hình thấp (laptop 1366×768, phóng 125%): thu nhỏ dải cảnh và giữ khung chính đủ cao — trang cuộn thay vì ép mất nút Duyệt. */
+.main { min-height: 400px; } .top, .strip, .bottom { flex: none; }
+@media (max-height: 760px) { .thumb { width: 56px; } .strip { padding: 8px 20px; } }

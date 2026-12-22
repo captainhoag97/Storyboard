@@ -87,6 +87,10 @@ test('summarize: tóm tắt tiếng Việt', () => {
   s.deletedShots = ['s07'];
   assert.strictEqual(summarize(s), 'Cảnh s03: đổi lời, đổi ảnh/video | Xoá: s07 | Cần sửa: 2 | Đã duyệt: 1/3');
   assert.strictEqual(summarize(sb([shot('s1')])), 'Cần sửa: 0 | Đã duyệt: 0/1');
+  // Ghi chú (cảnh hoặc chung) phải hiện trong tóm tắt, kể cả khi mọi cảnh đã duyệt.
+  const n = sb([shot('s1', { review: { state: 'approved', note: 'chữ to hơn', changed: [] } })]);
+  n.feedback = { generalNote: 'nhạc nhỏ lại' };
+  assert.strictEqual(summarize(n), 'Có ghi chú: s1 | Có ghi chú chung | Cần sửa: 0 | Đã duyệt: 1/1');
 });
 
 test('writeJsonAtomic: thử lại khi rename bị khoá (EPERM), xoá .tmp nếu thất bại hẳn', (t) => {

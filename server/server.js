@@ -11,13 +11,13 @@ const IDLE_MS = Number(process.env.STORYBOARD_IDLE_MS) || 600000;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.png': 'image/png', '.bmp': 'image/bmp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
   '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac',
 };
 const VIDEO = ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi'];
-const IMAGE = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
+const IMAGE = ['.png', '.bmp', '.jpg', '.jpeg', '.gif', '.webp'];
 const AUDIO = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac'];
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
@@ -186,6 +186,7 @@ function main() {
     if (m === 'POST' && p === '/api/upload') {
       const name = path.basename(u.searchParams.get('name') || '');
       if (!name || name === '.' || name === '..' || /[<>:"|?*\x00-\x1f]/.test(name)) return send(res, 400, { error: 'Tên file không hợp lệ' });
+      if (![...VIDEO, ...IMAGE].includes(path.extname(name).toLowerCase())) return send(res, 400, { error: 'Chỉ nhận ảnh (jpg, png, webp, gif, bmp) hoặc video (mp4, mov, webm, mkv, avi)' });
       if (!libDirs.length) return send(res, 400, { error: 'storyboard.json chưa có libraryDirs' });
       fs.mkdirSync(libDirs[0], { recursive: true });
       const f = path.join(libDirs[0], uniqueName(libDirs[0], name));
@@ -204,6 +205,8 @@ function main() {
         return send(res, 400, { error: 'Dữ liệu không hợp lệ' });
       }
       if (done) return send(res, 409, { error: 'Đã kết thúc' });
+      // Tab cũ (đã có tab khác lưu bản mới hơn) không được gửi đè.
+      if (typeof body.rev === 'number' && body.rev <= lastRev) return send(res, 409, { error: 'Bản này cũ hơn bản đã lưu', rev: lastRev });
       finish(body.mode, body.storyboard);
       return send(res, 200, { ok: true }, shutdown);
     }
